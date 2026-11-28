@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Секундомер и Таймер</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f4f4f9;
+        }
+        .modes {
+            margin-bottom: 20px;
+            background: #e0e0e8;
+            padding: 5px;
+            border-radius: 8px;
+        }
+        .modes button {
+            font-size: 1rem;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            background: transparent;
+            color: #555;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .modes button.active {
+            background: white;
+            color: #333;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .timer-inputs {
+            display: none;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .timer-inputs.visible {
+            display: flex;
+        }
+        .timer-inputs input {
+            width: 65px;
+            padding: 8px;
+            font-size: 1.1rem;
+            text-align: center;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        #display {
+            font-size: 3.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            font-variant-numeric: tabular-nums;
+            color: #333;
+        }
+        .buttons button {
+            font-size: 1.1rem;
+            padding: 10px 20px;
+            margin: 0 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        #startBtn { background-color: #28a745; color: white; }
+        #startBtn:hover { background-color: #218838; }
+        #pauseBtn { background-color: #ffc107; color: #333; }
+        #pauseBtn:hover { background-color: #e0a800; }
+        #resetBtn { background-color: #dc3545; color: white; }
+        #resetBtn:hover { background-color: #c82333; }
+    </style>
+</head>
+<body>
+
+    <div class="modes">
+        <button id="stopwatchModeBtn" class="active">Секундомер</button>
+        <button id="timerModeBtn">Таймер</button>
+    </div>
+
+    <div class="timer-inputs" id="timerInputs">
+        <input type="number" id="hoursInput" min="0" max="99" placeholder="ЧЧ">
+        <input type="number" id="minutesInput" min="0" max="59" placeholder="ММ" value="1">
+        <input type="number" id="secondsInput" min="0" max="59" placeholder="СС">
+    </div>
+
+    <div id="display">00:00:00.00</div>
+    
+    <div class="buttons">
+        <button id="startBtn">Старт</button>
+        <button id="pauseBtn">Пауза</button>
+        <button id="resetBtn">Сброс</button>
+    </div>
+
+    <script>
+        let mode = 'stopwatch'; // 'stopwatch' или 'timer'
+        let startTime = 0;
+        let elapsedTime = 0;
+        let remainingTime = 0;
+        let endTime = 0;
+        let timerInterval;
+        let isRunning = false;
+
+        const display = document.getElementById('display');
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        
+        const stopwatchModeBtn = document.getElementById('stopwatchModeBtn');
+        const timerModeBtn = document.getElementById('timerModeBtn');
+        const timerInputs = document.getElementById('timerInputs');
+        
+        const hoursInput = document.getElementById('hoursInput');
+        const minutesInput = document.getElementById('minutesInput');
+        const secondsInput = document.getElementById('secondsInput');
+
+        function formatTime(ms) {
+            if (ms < 0) ms = 0;
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            const centiseconds = Math.floor((ms % 1000) / 10);
+
+            return [
+                String(hours).padStart(2, '0'),
+                String(minutes).padStart(2, '0'),
+                String(seconds).padStart(2, '0')
+            ].join(':') + '.' + String(centiseconds).padStart(2, '0');
+        }
+
+        function getInputTimeMs() {
+            const h = parseInt(hoursInput.value) || 0;
+            const m = parseInt(minutesInput.value) || 0;
+            const s = parseInt(secondsInput.value) || 0;
+            return ((h * 3600) + (m * 60) + s) * 1000;
+        }
+
+        function playBeep() {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.5);
+        }
+
+        function switchMode(newMode) {
+            mode = newMode;
+            stopwatchModeBtn.classList.toggle('active', mode === 'stopwatch');
+            timerModeBtn.classList.toggle('active', mode === 'timer');
+            timerInputs.classList.toggle('visible', mode === 'timer');
+            resetTimer();
+        }
+
+        function startTimer() {
+            if (isRunning) return;
+
+            if (mode === 'stopwatch') {
+                isRunning = true;
+                startTime = Date.now() - elapsedTime;
+                timerInterval = setInterval(() => {
+                    elapsedTime = Date.now() - startTime;
+                    display.textContent = formatTime(elapsedTime);
+                }, 10);
+            } else {
+                if (remainingTime === 0) {
+                    remainingTime = getInputTimeMs();
+                }
+                if (remainingTime <= 0) return;
+
+                isRunning = true;
+                toggleInputs(true);
+                endTime = Date.now() + remainingTime;
+
+                timerInterval = setInterval(() => {
+                    remainingTime = endTime - Date.now();
+                    if (remainingTime <= 0) {
+                        remainingTime = 0;
+                        display.textContent = '00:00:00.00';
+                        pauseTimer();
+                        toggleInputs(false);
+                        playBeep();
+                        setTimeout(() => alert('Время вышло!'), 50);
+                    } else {
+                        display.textContent = formatTime(remainingTime);
+                    }
+                }, 10);
+            }
+        }
+
+        function pauseTimer() {
+            if (!isRunning) return;
+            isRunning = false;
+            clearInterval(timerInterval);
+        }
+
+        function resetTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            toggleInputs(false);
+
+            if (mode === 'stopwatch') {
+                elapsedTime = 0;
+                display.textContent = '00:00:00.00';
+            } else {
+                remainingTime = 0;
+                display.textContent = formatTime(getInputTimeMs());
+            }
+        }
+
+        function toggleInputs(disabled) {
+            hoursInput.disabled = disabled;
+            minutesInput.disabled = disabled;
+            secondsInput.disabled = disabled;
+        }
+
+        // Обновление дисплея при вводе времени в таймер
+        [hoursInput, minutesInput, secondsInput].forEach(input => {
+            input.addEventListener('input', () => {
+                if (!isRunning && mode === 'timer') {
+                    remainingTime = 0;
+                    display.textContent = formatTime(getInputTimeMs());
+                }
+            });
+        });
+
+        stopwatchModeBtn.addEventListener('click', () => switchMode('stopwatch'));
+        timerModeBtn.addEventListener('click', () => switchMode('timer'));
+        startBtn.addEventListener('click', startTimer);
+        pauseBtn.addEventListener('click', pauseTimer);
+        resetBtn.addEventListener('click', resetTimer);
+    </script>
+</body>
+</html>
